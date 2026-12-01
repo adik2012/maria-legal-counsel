@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
+date_default_timezone_set('UTC');
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
@@ -20,9 +21,20 @@ function fail(int $status, string ...$codes): void
     respond($status, ['ok' => false, 'errors' => array_values(array_unique($codes))]);
 }
 
+function neutralizeSpreadsheetPrefix(string $value): string
+{
+    return preg_match('/^[=+\-@\t\r]/', $value) === 1 ? "'" . $value : $value;
+}
+
+function logInternalError(Throwable $error): void
+{
+    $message = str_replace(["\r", "\n", "\t"], ' ', $error->getMessage());
+    error_log('send.php: ' . neutralizeSpreadsheetPrefix($message));
+}
+
 set_exception_handler(static function (Throwable $error): void {
+    logInternalError($error);
     $message = $error->getMessage();
-    error_log('send.php: ' . $message);
     if (str_starts_with($message, 'CONFIG_ERROR:')) {
         fail(500, 'CONFIG_ERROR');
     }
@@ -89,6 +101,65 @@ function isAbsoluteStoragePath(string $path): bool
         || (DIRECTORY_SEPARATOR === '\\' && preg_match('/^[A-Za-z]:[\\\\\/]/', $path) === 1);
 }
 
+function normalizeAbsolutePath(string $path): string
+{
+    $path = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path);
+    $prefix = '';
+    if (DIRECTORY_SEPARATOR === '\\' && preg_match('/^[A-Za-z]:/', $path) === 1) {
+        $prefix = strtoupper(substr($path, 0, 2));
+        $path = substr($path, 2);
+    }
+    $rooted = str_starts_with($path, DIRECTORY_SEPARATOR);
+    $segments = [];
+    foreach (explode(DIRECTORY_SEPARATOR, $path) as $segment) {
+        if ($segment === '' || $segment === '.') {
+            continue;
+        }
+        if ($segment === '..') {
+            array_pop($segments);
+            continue;
+        }
+        $segments[] = $segment;
+    }
+    return $prefix . (($rooted || $prefix !== '') ? DIRECTORY_SEPARATOR : '')
+        . implode(DIRECTORY_SEPARATOR, $segments);
+}
+
+function isWithinWebRoot(string $path, string $webRoot): bool
+{
+    $normalizedPath = normalizeAbsolutePath($path);
+    $normalizedRoot = rtrim(normalizeAbsolutePath($webRoot), DIRECTORY_SEPARATOR);
+    if (DIRECTORY_SEPARATOR === '\\') {
+        $normalizedPath = strtolower($normalizedPath);
+        $normalizedRoot = strtolower($normalizedRoot);
+    }
+    return $normalizedPath === $normalizedRoot
+        || str_starts_with($normalizedPath, $normalizedRoot . DIRECTORY_SEPARATOR);
+}
+
+function resolvePotentialPath(string $path): ?string
+{
+    $candidate = normalizeAbsolutePath($path);
+    $suffix = [];
+    while (!file_exists($candidate) && !is_link($candidate)) {
+        $parent = dirname($candidate);
+        if ($parent === $candidate) {
+            return null;
+        }
+        array_unshift($suffix, basename($candidate));
+        $candidate = $parent;
+    }
+    $resolvedParent = realpath($candidate);
+    if (!is_string($resolvedParent)) {
+        return null;
+    }
+    if ($suffix === []) {
+        return $resolvedParent;
+    }
+    return rtrim($resolvedParent, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR
+        . implode(DIRECTORY_SEPARATOR, $suffix);
+}
+
 function roundHalfUpToIncrement(int $numerator, int $denominator, int $incrementKop): int
 {
     if ($numerator < 0 || $denominator < 1 || $incrementKop < 1) {
@@ -107,6 +178,12 @@ function ensureStorageDirectory(): string
     if (!is_string($configured) || $configured === '' || !isAbsoluteStoragePath($configured)) {
         throw new RuntimeException('STORAGE_ERROR: APP_STORAGE_DIR must be an absolute path');
     }
+    $webRoot = realpath(__DIR__);
+    $resolvedConfigured = resolvePotentialPath($configured);
+    if (!is_string($webRoot) || !is_string($resolvedConfigured)
+        || isWithinWebRoot($resolvedConfigured, $webRoot)) {
+        throw new RuntimeException('STORAGE_ERROR: APP_STORAGE_DIR must be outside the web root');
+    }
     if (!is_dir($configured) && !mkdir($configured, 0750, true) && !is_dir($configured)) {
         throw new RuntimeException('STORAGE_ERROR: cannot create APP_STORAGE_DIR');
     }
@@ -114,12 +191,10 @@ function ensureStorageDirectory(): string
         throw new RuntimeException('STORAGE_ERROR: cannot set APP_STORAGE_DIR permissions');
     }
     $storagePath = realpath($configured);
-    $webRoot = realpath(__DIR__);
-    if (!is_string($storagePath) || !is_string($webRoot)) {
+    if (!is_string($storagePath)) {
         throw new RuntimeException('STORAGE_ERROR: cannot resolve storage paths');
     }
-    $rootPrefix = rtrim($webRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-    if ($storagePath === $webRoot || str_starts_with($storagePath . DIRECTORY_SEPARATOR, $rootPrefix)) {
+    if (isWithinWebRoot($storagePath, $webRoot)) {
         throw new RuntimeException('STORAGE_ERROR: APP_STORAGE_DIR must be outside the web root');
     }
     return $storagePath;
@@ -272,7 +347,8 @@ function requestString(array $payload, string $key, bool $required, int $maxLeng
         return '';
     }
     $value = $payload[$key];
-    if (!is_string($value) || mb_strlen($value, 'UTF-8') > $maxLength) {
+    if (!is_string($value) || mb_strlen($value, 'UTF-8') > $maxLength
+        || preg_match('/[\x00-\x1F\x7F]/u', $value) === 1) {
         return null;
     }
     return trim($value);
@@ -289,6 +365,7 @@ function readRequiredRequestConfig(): array
         'rate_limit_per_minute',
         'retention_days',
         'required_consents',
+        'required_acknowledgements',
         'time_slots',
         'max_qty',
         'max_items',
@@ -313,7 +390,7 @@ function readRequiredRequestConfig(): array
             throw new RuntimeException('CONFIG_ERROR: missing key ' . $key);
         }
     }
-    foreach (['allowed_hosts', 'required_consents', 'time_slots', 'options', 'legal_docs', 'payment_methods', 'calculator'] as $key) {
+    foreach (['allowed_hosts', 'required_consents', 'required_acknowledgements', 'time_slots', 'options', 'legal_docs', 'payment_methods', 'calculator'] as $key) {
         if (!is_array($config[$key])) {
             throw new RuntimeException('CONFIG_ERROR: invalid object/list ' . $key);
         }
@@ -353,6 +430,11 @@ function readRequiredRequestConfig(): array
             throw new RuntimeException('CONFIG_ERROR: invalid required consent');
         }
     }
+    foreach ($config['required_acknowledgements'] as $acknowledgement) {
+        if (!is_string($acknowledgement) || preg_match('/^[a-z][a-z0-9_]{0,39}$/', $acknowledgement) !== 1) {
+            throw new RuntimeException('CONFIG_ERROR: invalid required acknowledgement');
+        }
+    }
     foreach ($config['payment_methods'] as $paymentMethod) {
         if (!is_string($paymentMethod) || $paymentMethod === '') {
             throw new RuntimeException('CONFIG_ERROR: invalid payment method');
@@ -372,9 +454,18 @@ function readRequiredRequestConfig(): array
         $knownTimeSlots[] = $slot['value'];
     }
     $calculator = $config['calculator'];
-    foreach (['rounding_increment_kop', 'base_price_kop', 'category_multiplier', 'urgency_multiplier'] as $key) {
+    foreach (['rounding_increment_kop', 'document_codes', 'base_price_kop', 'category_multiplier', 'urgency_multiplier'] as $key) {
         if (!array_key_exists($key, $calculator) || (!is_array($calculator[$key]) && $key !== 'rounding_increment_kop')) {
             throw new RuntimeException('CONFIG_ERROR: invalid calculator config ' . $key);
+        }
+    }
+    if ($calculator['document_codes'] === [] || array_values($calculator['document_codes']) !== $calculator['document_codes']
+        || count(array_unique($calculator['document_codes'], SORT_REGULAR)) !== count($calculator['document_codes'])) {
+        throw new RuntimeException('CONFIG_ERROR: invalid document_codes');
+    }
+    foreach ($calculator['document_codes'] as $code) {
+        if (!is_string($code) || $code === '') {
+            throw new RuntimeException('CONFIG_ERROR: invalid document code');
         }
     }
     if (!is_int($calculator['rounding_increment_kop']) || $calculator['rounding_increment_kop'] < 1
@@ -388,8 +479,8 @@ function readRequiredRequestConfig(): array
         }
     }
     foreach ($calculator['base_price_kop'] as $code => $price) {
-        if (!is_string($code) || !is_int($price) || $price < 0) {
-            throw new RuntimeException('CONFIG_ERROR: invalid base price');
+        if (!is_string($code)) {
+            throw new RuntimeException('CONFIG_ERROR: invalid catalog code');
         }
     }
     foreach (['category_multiplier', 'urgency_multiplier'] as $group) {
@@ -412,14 +503,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
     fail(405, 'METHOD_NOT_ALLOWED');
 }
+$requestContentType = $_SERVER['CONTENT_TYPE'] ?? '';
+if (!is_string($requestContentType)
+    || preg_match('/^application\/json(?:\s*;\s*charset\s*=\s*"?utf-8"?)?\s*$/i', trim($requestContentType)) !== 1) {
+    fail(415, 'UNSUPPORTED_MEDIA_TYPE');
+}
 
 try {
     $config = readJsonFile(__DIR__ . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'app.json', 'CONFIG_ERROR');
     readRequiredRequestConfig();
 } catch (Throwable $error) {
-    error_log('send.php: ' . $error->getMessage());
+    logInternalError($error);
     fail(500, 'CONFIG_ERROR');
 }
+$catalog = $config['calculator'];
 if ($config['mode'] !== 'live') {
     fail(503, 'DEMO_MODE');
 }
@@ -438,27 +535,25 @@ if (!is_string($rawBody) || strlen($rawBody) > $maxBodyBytes) {
     fail(413, 'PAYLOAD_TOO_LARGE');
 }
 
-$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-if (!is_string($origin)) {
+$origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+if (!is_string($origin) || $origin === '') {
     fail(403, 'ORIGIN_MISMATCH');
 }
-if ($origin !== '') {
-    $originParts = parse_url($origin);
-    if (!is_array($originParts)) {
-        fail(403, 'ORIGIN_MISMATCH');
-    }
-    $originHost = $originParts['host'] ?? null;
-    $originScheme = $originParts['scheme'] ?? null;
-    $originPort = $originParts['port'] ?? null;
-    $allowedHosts = array_map('strtolower', $config['allowed_hosts']);
-    if (!is_string($originHost) || !in_array(strtolower($originHost), $allowedHosts, true)
-        || !in_array($originScheme, ['https', 'http'], true)
-        || isset($originParts['user']) || isset($originParts['pass'])
-        || isset($originParts['path']) || isset($originParts['query']) || isset($originParts['fragment'])
-        || ($originScheme === 'https' && $originPort !== null && $originPort !== 443)
-        || ($originScheme === 'http' && $originPort !== null && $originPort !== 80)) {
-        fail(403, 'ORIGIN_MISMATCH');
-    }
+$originParts = parse_url($origin);
+if (!is_array($originParts)) {
+    fail(403, 'ORIGIN_MISMATCH');
+}
+$originHost = $originParts['host'] ?? null;
+$originScheme = $originParts['scheme'] ?? null;
+$originPort = $originParts['port'] ?? null;
+$allowedHosts = array_map('strtolower', $config['allowed_hosts']);
+if (!is_string($originHost) || !in_array(strtolower($originHost), $allowedHosts, true)
+    || $originScheme !== 'https'
+    || isset($originParts['user']) || isset($originParts['pass'])
+    || isset($originParts['path']) || isset($originParts['query']) || isset($originParts['fragment'])
+    || ($originScheme === 'https' && $originPort !== null && $originPort !== 443)
+    || ($originScheme === 'http' && $originPort !== null && $originPort !== 80)) {
+    fail(403, 'ORIGIN_MISMATCH');
 }
 
 try {
@@ -474,7 +569,7 @@ try {
         configInteger('rate_limit_per_minute', 1)
     );
 } catch (Throwable $error) {
-    error_log('send.php: ' . $error->getMessage());
+    logInternalError($error);
     if (str_starts_with($error->getMessage(), 'CONFIG_ERROR:')) {
         fail(500, 'CONFIG_ERROR');
     }
@@ -482,11 +577,11 @@ try {
 }
 
 try {
-    $payload = json_decode($rawBody, true, MAX_JSON_DEPTH, JSON_THROW_ON_ERROR);
+    $payload = json_decode($rawBody, true, 16, JSON_THROW_ON_ERROR);
 } catch (JsonException $error) {
     fail(400, 'BAD_JSON');
 }
-if (!is_array($payload)) {
+if (!is_array($payload) || ($payload !== [] && array_values($payload) === $payload)) {
     fail(400, 'BAD_JSON');
 }
 if (array_key_exists('website', $payload) && $payload['website'] !== null && $payload['website'] !== '') {
@@ -537,15 +632,15 @@ if ($contactSlot === null || !in_array($contactSlot, $timeSlotValues, true)) {
 }
 if ($deadline === null || ($deadline !== '' && (
     preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadline) !== 1
+    || !checkdate((int)substr($deadline, 5, 2), (int)substr($deadline, 8, 2), (int)substr($deadline, 0, 4))
     || DateTimeImmutable::createFromFormat('!Y-m-d', $deadline)?->format('Y-m-d') !== $deadline
 ))) {
     $errors[] = 'INVALID_DEADLINE';
 }
 
-$calculatorConfig = $config['calculator'];
-$docCodes = array_keys($calculatorConfig['base_price_kop']);
-$categoryCodes = array_keys($calculatorConfig['category_multiplier']);
-$urgencyCodes = array_keys($calculatorConfig['urgency_multiplier']);
+$docCodes = $catalog['document_codes'];
+$categoryCodes = array_keys($catalog['category_multiplier']);
+$urgencyCodes = array_keys($catalog['urgency_multiplier']);
 $formatCodes = array_keys($config['options']);
 $category = $payload['disputeCategory'] ?? null;
 $workFormat = $payload['workFormat'] ?? null;
@@ -614,31 +709,52 @@ foreach ($config['required_consents'] as $consentName) {
         $errors[] = 'CONSENT_MISSING_' . strtoupper($consentName);
     }
 }
+$acknowledgements = $payload['acknowledgements'] ?? null;
+if (!is_array($acknowledgements)) {
+    $errors[] = 'INVALID_ACKNOWLEDGEMENTS';
+    $acknowledgements = [];
+}
+foreach ($acknowledgements as $acknowledgementName => $acknowledgementValue) {
+    if (!is_string($acknowledgementName)
+        || !in_array($acknowledgementName, $config['required_acknowledgements'], true)
+        || !is_bool($acknowledgementValue)) {
+        $errors[] = 'INVALID_ACKNOWLEDGEMENTS';
+        break;
+    }
+}
+foreach ($config['required_acknowledgements'] as $acknowledgementName) {
+    if (($acknowledgements[$acknowledgementName] ?? false) !== true) {
+        $errors[] = 'ACKNOWLEDGEMENT_MISSING_' . strtoupper($acknowledgementName);
+    }
+}
 if ($errors !== []) {
     fail(422, ...$errors);
 }
 
 $documentCostKop = 0;
 foreach ($mergedItems as $code => $qty) {
-    $basePriceKop = $calculatorConfig['base_price_kop'][$code];
-    $categoryRatio = $calculatorConfig['category_multiplier'][$category];
+    $basePriceKop = $catalog['base_price_kop'][$code] ?? null;
+    if (!is_int($basePriceKop) || $basePriceKop < 1) {
+        fail(422, 'PRICE_UNAVAILABLE');
+    }
+    $categoryRatio = $catalog['category_multiplier'][$category];
     $unitNumerator = checkedMultiply($basePriceKop, $categoryRatio['numerator'], 'unit price');
     $unitCostKop = roundHalfUpToIncrement(
         $unitNumerator,
         $categoryRatio['denominator'],
-        $calculatorConfig['rounding_increment_kop']
+        $catalog['rounding_increment_kop']
     );
     $lineCostKop = checkedMultiply($unitCostKop, $qty, 'line total');
     $documentCostKop = checkedAdd($documentCostKop, $lineCostKop, 'document total');
 }
 $formatAddonKop = $config['options'][$workFormat]['fee_kop'];
 $subtotalKop = checkedAdd($documentCostKop, $formatAddonKop, 'subtotal') /*M1*/;
-$urgencyRatio = $calculatorConfig['urgency_multiplier'][$urgency];
+$urgencyRatio = $catalog['urgency_multiplier'][$urgency];
 $totalNumerator = checkedMultiply($subtotalKop, $urgencyRatio['numerator'], 'total price');
 $totalKop = roundHalfUpToIncrement(
     $totalNumerator,
     $urgencyRatio['denominator'],
-    $calculatorConfig['rounding_increment_kop']
+    $catalog['rounding_increment_kop']
 );
 $totals = [
     'document_kop' => $documentCostKop,
@@ -680,7 +796,7 @@ try {
         $cachedResponse = readJsonFile($cachedPath, 'STORAGE_ERROR');
         flock($requestLock, LOCK_UN);
         fclose($requestLock);
-        respond(200, $cachedResponse + ['duplicate' => true]);
+        respond(200, $cachedResponse);
     }
 
     $now = gmdate('c');
@@ -726,6 +842,7 @@ try {
             'urgency' => $urgency,
             'totals' => $totals,
             'consents' => $consents,
+            'acknowledgements' => $acknowledgements,
             'doc_version' => $docVersion,
             'docs_sha256' => $docHashes,
         ];
@@ -773,7 +890,7 @@ try {
     fclose($requestLock);
     respond(200, $response);
 } catch (Throwable $error) {
-    error_log('send.php: ' . $error->getMessage());
+    logInternalError($error);
     if (isset($requestLock) && is_resource($requestLock)) {
         flock($requestLock, LOCK_UN);
         fclose($requestLock);

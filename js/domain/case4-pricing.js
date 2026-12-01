@@ -76,6 +76,12 @@ export function calcCase4Price(calculatorConfig, selection) {
     "rounding_increment_kop",
     1
   );
+  const documentCodes = calculator.document_codes;
+  if (!Array.isArray(documentCodes) || documentCodes.length < 1
+    || documentCodes.some((code) => typeof code !== "string")
+    || new Set(documentCodes).size !== documentCodes.length) {
+    throw new TypeError("document_codes must be a non-empty list of unique strings");
+  }
   const categoryRatio = requireRatio(
     requireEntry(calculator.category_multiplier, chosen.disputeCategory, "disputeCategory"),
     "category multiplier"
@@ -103,6 +109,9 @@ export function calcCase4Price(calculatorConfig, selection) {
   for (const itemValue of chosen.items) {
     const item = requireRecord(itemValue, "item");
     const code = item.code;
+    if (typeof code !== "string" || !documentCodes.includes(code)) {
+      throw new RangeError(`unknown docType: ${String(code)}`);
+    }
     const qty = requireSafeInteger(item.qty, "item quantity", 1);
     if (qty > maxQty) {
       throw new RangeError("item quantity exceeds max_qty");
@@ -120,7 +129,7 @@ export function calcCase4Price(calculatorConfig, selection) {
     const basePriceKop = requireSafeInteger(
       requireEntry(calculator.base_price_kop, code, "docType"),
       "base price",
-      0
+      1
     );
     const documentNumerator = multiplySafeIntegers(
       basePriceKop,

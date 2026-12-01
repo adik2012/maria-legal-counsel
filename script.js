@@ -6,6 +6,7 @@ import { esc } from "./js/ui/esc.js";
 
   let appConfig;
   let prices;
+  let ORDER_MODE = "demo";
 
   const labels = {
     documents: {
@@ -164,12 +165,6 @@ import { esc } from "./js/ui/esc.js";
     const checklist = [...checklistBase[state.docType], ...(categoryChecklist[state.disputeCategory] || [])];
     $("#photo-checklist").innerHTML = checklist.map((item) => `<li>${esc(item)}</li>`).join("");
     $("#request-price").textContent = `РАСЧЕТ: ${formatKopecks(price.totalKop)} ₽`;
-    const form = $("#request-form");
-    for (const key of Object.keys(defaults)) {
-      const hidden = $(`input[name="${key}"]`, form);
-      if (hidden) hidden.value = state[key];
-    }
-    $('input[name="totalPrice"]', form).value = String(price.totalKop);
     refreshMessagePreview();
   }
 
@@ -288,9 +283,9 @@ import { esc } from "./js/ui/esc.js";
     if (preview) preview.textContent = composeMessage();
   }
 
-  function updateConsentButtons() {
+  function updateDemoButtons() {
     const submitButton = $("#submit-button");
-    submitButton.disabled = !$("#consent").checked;
+    submitButton.disabled = !$("#demo-acknowledgement").checked || ORDER_MODE !== "demo";
     submitButton.setAttribute("aria-disabled", String(submitButton.disabled));
   }
 
@@ -351,32 +346,39 @@ import { esc } from "./js/ui/esc.js";
     const error = $("#form-error");
     error.textContent = message;
     error.hidden = false;
-    $("#form-success").hidden = true;
+    $("#form-status").hidden = true;
   }
 
-  function showFormSuccess(message) {
-    const success = $("#form-success");
-    success.textContent = message;
-    success.hidden = false;
+  function showFormStatus(message) {
+    const status = $("#form-status");
+    status.textContent = message;
+    status.hidden = false;
     $("#form-error").hidden = true;
   }
 
   function submitForm(event) {
     event.preventDefault();
-    if (!$("#consent").checked) {
+    const form = $("#request-form");
+    const status = $("#form-status");
+    const honeypot = $(".honeypot", form);
+    if (honeypot.value.trim() !== "") {
+      $("#form-error").hidden = true;
+      status.hidden = true;
+      return;
+    }
+    if (!$("#demo-acknowledgement").checked) {
       showFormError("Подтвердите ознакомление с демонстрационным режимом.");
       return;
     }
-    if (appConfig.mode !== "demo") {
-      showFormError("Прием обращений не включен на этой демонстрационной странице.");
+    if (ORDER_MODE !== "demo") {
+      showFormError("Форма недоступна. Заявка не создана.");
       return;
     }
-    const form = $("#request-form");
     $("#form-error").hidden = true;
-    $("#form-success").hidden = true;
-    showFormSuccess("Демо-проверка выполнена. Данные не отправлялись, не обрабатывались и не сохранялись.");
+    status.hidden = true;
+    showFormStatus("Заявка не создана. Данные формы не отправлялись и не сохранялись.");
     form.reset();
-    updateConsentButtons();
+    updateDemoButtons();
   }
 
   function setClock() {
@@ -470,6 +472,39 @@ import { esc } from "./js/ui/esc.js";
     };
   }
 
+  function renderConfiguredPrices() {
+    const calculator = appConfig.calculator;
+    for (const element of $$("[data-base-price], [data-document-price]")) {
+      const code = element.dataset.basePrice || element.dataset.documentPrice;
+      const amount = calculator.base_price_kop[code];
+      if (!Number.isSafeInteger(amount) || amount < 1) {
+        throw new TypeError(`Недопустимая базовая цена: ${code}`);
+      }
+      element.textContent = element.hasAttribute("data-base-price")
+        ? `Стоимость: ориентир от ${formatKopecks(amount)} ₽`
+        : `${formatKopecks(amount)} ₽`;
+    }
+
+    for (const element of $$("[data-format-price]")) {
+      const code = element.dataset.formatPrice;
+      const amount = appConfig.options[code]?.fee_kop;
+      if (!Number.isSafeInteger(amount) || amount < 0) {
+        throw new TypeError(`Недопустимая цена формата: ${code}`);
+      }
+      element.textContent = `+${formatKopecks(amount)} ₽`;
+    }
+
+    for (const element of $$("[data-urgency-price]")) {
+      const code = element.dataset.urgencyPrice;
+      const ratio = calculator.urgency_multiplier[code];
+      if (!Number.isSafeInteger(ratio?.numerator) || ratio.numerator < 1
+        || !Number.isSafeInteger(ratio?.denominator) || ratio.denominator < 1) {
+        throw new TypeError(`Недопустимый коэффициент срочности: ${code}`);
+      }
+      element.textContent = `× ${(ratio.numerator / ratio.denominator).toLocaleString("ru-RU", { minimumFractionDigits: 1 })}`;
+    }
+  }
+
   async function init() {
     try {
       const configResponse = await fetch(new URL("./data/app.json", import.meta.url), {
@@ -479,9 +514,10 @@ import { esc } from "./js/ui/esc.js";
         throw new Error(`Конфигурация недоступна: HTTP ${configResponse.status}`);
       }
       appConfig = await configResponse.json();
-      if (!appConfig || !["demo", "live"].includes(appConfig.mode)) {
-        throw new Error("В конфигурации указан недопустимый режим формы.");
+      if (!appConfig || appConfig.mode !== "demo") {
+        throw new Error("На этой странице доступен только демонстрационный режим.");
       }
+      ORDER_MODE = "demo";
       $("#contact-slot").replaceChildren(...appConfig.time_slots.map(({ value, label }) => {
         const option = document.createElement("option");
         option.value = value;
@@ -495,6 +531,7 @@ import { esc } from "./js/ui/esc.js";
         workFormat: defaults.workFormat,
         urgency: defaults.urgency
       });
+      renderConfiguredPrices();
     } catch (error) {
       console.error("Не удалось безопасно загрузить конфигурацию проекта.", error);
       showFormError("Конфигурация недоступна. Демонстрационная форма не запущена.");
@@ -514,7 +551,7 @@ import { esc } from "./js/ui/esc.js";
     $(`input[name="workFormat"][value="${state.workFormat}"]`).checked = true;
     $(`input[name="urgency"][value="${state.urgency}"]`).checked = true;
     renderCalculator();
-    updateConsentButtons();
+    updateDemoButtons();
     const receivedDate = $("#received-date");
     if (!receivedDate.value) {
       const initialDate = new Date(getIrkutskDate().getTime() - 5 * 86400000);
@@ -628,7 +665,7 @@ import { esc } from "./js/ui/esc.js";
       $("#request").scrollIntoView({ behavior: "smooth", block: "start" });
       window.setTimeout(() => $("#client-name").focus({ preventScroll: true }), 500);
     });
-    $("#consent").addEventListener("change", updateConsentButtons);
+    $("#demo-acknowledgement").addEventListener("change", updateDemoButtons);
     $("#request-form").addEventListener("submit", submitForm);
     $("#client-phone").addEventListener("input", () => { $("#form-error").hidden = true; });
 

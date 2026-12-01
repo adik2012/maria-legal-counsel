@@ -55,6 +55,13 @@
   "legal_docs": {},
   "calculator": {
     "rounding_increment_kop": 10000,
+    "document_codes": [
+      "order_cancel",
+      "koap_kas",
+      "claim",
+      "objection",
+      "appeal"
+    ],
     "base_price_kop": {
       "order_cancel": 300000,
       "koap_kas": 500000,

@@ -1,1 +1,6 @@
+Options -Indexes
 Require all denied
+
+<Files "app.json">
+  Require all granted
+</Files>
