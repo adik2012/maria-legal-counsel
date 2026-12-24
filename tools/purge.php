@@ -54,11 +54,12 @@ $pdnDir = $storageDir . DIRECTORY_SEPARATOR . 'pdn';
 $requestDir = $storageDir . DIRECTORY_SEPARATOR . 'req';
 $cutoff = time() - $config['retention_days'] * 86400;
 $purged = 0;
-foreach ([$pdnDir, $requestDir] as $directory) {
+$targets = [[$pdnDir, '*.json'], [$requestDir, '*.json'], [$requestDir, '*.lock'], [$storageDir, 'rl_*.json']];
+foreach ($targets as [$directory, $pattern]) {
     if (!is_dir($directory)) {
         continue;
     }
-    $files = glob($directory . DIRECTORY_SEPARATOR . '*.json');
+    $files = glob($directory . DIRECTORY_SEPARATOR . $pattern);
     if ($files === false) {
         purgeFail('STORAGE_ERROR: cannot list retention directory');
     }

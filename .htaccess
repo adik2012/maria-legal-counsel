@@ -1,5 +1,12 @@
 Options -Indexes
 
+# Репозиторий и служебные файлы не должны скачиваться, даже если сайт выложен через git clone.
+RedirectMatch 404 "(?i)/(\.git|\.github|scripts)(/|$)"
+
+<FilesMatch "^package(-lock)?\.json$">
+  Require all denied
+</FilesMatch>
+
 <IfModule mod_headers.c>
   Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
   Header always set X-Content-Type-Options "nosniff"

@@ -338,7 +338,7 @@ function checkRateLimit(string $storageDir, string $ip, string $secret, int $lim
     fclose($handle);
 }
 
-function requestString(array $payload, string $key, bool $required, int $maxLength): ?string
+function requestString(array $payload, string $key, bool $required, int $maxLength, bool $multiline = false): ?string
 {
     if (!array_key_exists($key, $payload)) {
         if ($required) {
@@ -348,7 +348,7 @@ function requestString(array $payload, string $key, bool $required, int $maxLeng
     }
     $value = $payload[$key];
     if (!is_string($value) || mb_strlen($value, 'UTF-8') > $maxLength
-        || preg_match('/[\x00-\x1F\x7F]/u', $value) === 1) {
+        || preg_match($multiline ? '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u' : '/[\x00-\x1F\x7F]/u', $value) === 1) {
         return null;
     }
     return trim($value);
@@ -597,7 +597,7 @@ if (!is_array($customer)) {
 $name = requestString($customer, 'name', true, configInteger('max_name_chars', 2));
 $phone = requestString($customer, 'phone', true, configInteger('max_phone_chars', 1));
 $email = requestString($customer, 'email', true, configInteger('max_email_chars', 1));
-$comment = requestString($customer, 'comment', false, configInteger('max_comment_chars', 0));
+$comment = requestString($customer, 'comment', false, configInteger('max_comment_chars', 0), true);
 $city = requestString($payload, 'city', false, configInteger('max_city_chars', 1));
 $timeSlotValues = array_column($config['time_slots'], 'value');
 $maxTimeSlotLength = max(array_map(
@@ -783,6 +783,14 @@ try {
         throw new RuntimeException('STORAGE_ERROR: cannot set request lock permissions');
     }
     $cachedPath = $requestDir . DIRECTORY_SEPARATOR . $requestKey . '.json';
+    $fingerprintItems = $mergedItems;
+    ksort($fingerprintItems);
+    ksort($consents);
+    ksort($acknowledgements);
+    $fingerprint = hash_hmac('sha256', encodeJson([
+        $name, $phone, $email, $comment, $city, $contactSlot, $deadline,
+        $fingerprintItems, $category, $workFormat, $urgency, $consents, $acknowledgements,
+    ]), getRateLimitSecret($storageDir));
     if (is_file($cachedPath)) {
         $cachedAt = filemtime($cachedPath);
         if ($cachedAt === false) {
@@ -796,6 +804,11 @@ try {
         $cachedResponse = readJsonFile($cachedPath, 'STORAGE_ERROR');
         flock($requestLock, LOCK_UN);
         fclose($requestLock);
+        // Записи, созданные до появления отпечатка, живут не дольше request_id_ttl_seconds.
+        if (isset($cachedResponse['fingerprint']) && !hash_equals((string)$cachedResponse['fingerprint'], $fingerprint)) {
+            fail(409, 'REQUEST_ID_CONFLICT');
+        }
+        unset($cachedResponse['fingerprint']);
         respond(200, $cachedResponse);
     }
 
@@ -883,7 +896,7 @@ try {
     }
 
     $response = ['ok' => true, 'order_number' => $orderNumber, 'totals' => $totals];
-    if (!writeExclusiveJson($cachedPath, $response)) {
+    if (!writeExclusiveJson($cachedPath, $response + ['fingerprint' => $fingerprint])) {
         throw new RuntimeException('STORAGE_ERROR: cannot persist idempotency response');
     }
     flock($requestLock, LOCK_UN);
