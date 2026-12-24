@@ -1,5 +1,6 @@
 import { calcCase4Price } from "./js/domain/case4-pricing.js";
 import { esc } from "./js/ui/esc.js";
+import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
 
 (() => {
   "use strict";
@@ -33,15 +34,6 @@ import { esc } from "./js/ui/esc.js";
       standard: "Штатно",
       urgent: "Срочно"
     }
-  };
-
-  const deadlines = {
-    order: { days: 10, title: "Судебный приказ", docType: "order_cancel", category: "debt_contract", statute: "ст. 128 ГПК РФ" },
-    koap: { days: 10, title: "Постановление по КоАП РФ", docType: "koap_kas", category: "auto_fssp", statute: "ст. 30.3 КоАП РФ" },
-    bailiff: { days: 10, title: "Действие или постановление пристава", docType: "koap_kas", category: "auto_fssp", statute: "ст. 219 КАС РФ" },
-    appeal: { months: 1, title: "Решение суда первой инстанции", docType: "appeal", category: "debt_contract", statute: "ст. 321 ГПК РФ / ст. 259 АПК РФ" },
-    private: { days: 15, title: "Определение суда", docType: "appeal", category: "debt_contract", statute: "ст. 332 ГПК РФ" },
-    apk_days: { workingDays: 10, title: "Акт арбитражного суда (АПК РФ)", docType: "appeal", category: "arbitration", statute: "ч. 3 ст. 113, ч. 4 ст. 114 АПК РФ" }
   };
 
   const checklistBase = {
@@ -92,6 +84,7 @@ import { esc } from "./js/ui/esc.js";
     }
   };
 
+  const SHIFT_NOTE = " Последний день перенесен с нерабочего на ближайший рабочий";
   const storageKey = "mariaCalculator";
   const defaults = { docType: "order_cancel", disputeCategory: "debt_contract", workFormat: "doc_only", urgency: "standard" };
   let state = { ...defaults };
@@ -174,64 +167,39 @@ import { esc } from "./js/ui/esc.js";
     return new Date(Date.UTC(Number(part.year), Number(part.month) - 1, Number(part.day)));
   }
 
-  function addCalendarMonth(date) {
-    const year = date.getUTCFullYear();
-    const month = date.getUTCMonth() + 1;
-    const day = date.getUTCDate();
-    const targetFirst = new Date(Date.UTC(year, month, 1));
-    const lastDay = new Date(Date.UTC(targetFirst.getUTCFullYear(), targetFirst.getUTCMonth() + 1, 0)).getUTCDate();
-    return new Date(Date.UTC(targetFirst.getUTCFullYear(), targetFirst.getUTCMonth(), Math.min(day, lastDay)));
-  }
-
-  function isNonWorkingDay(utcDate) {
-    const weekday = utcDate.getUTCDay();
-    const monthDay = `${String(utcDate.getUTCMonth() + 1).padStart(2, "0")}-${String(utcDate.getUTCDate()).padStart(2, "0")}`;
-    const fixedHolidays = new Set([
-      "01-01", "01-02", "01-03", "01-04", "01-05", "01-06", "01-07", "01-08",
-      "02-23", "03-08", "05-01", "05-09", "06-12", "11-04"
-    ]);
-    return weekday === 0 || weekday === 6 || fixedHolidays.has(monthDay);
-  }
-
   function renderDeadline() {
     const result = $("#deadline-result");
     const dateValue = $("#received-date").value;
     const type = deadlines[$("#deadline-type").value];
     latestDeadlineType = $("#deadline-type").value;
     result.className = "deadline-result";
+    $("#received-date-label").textContent = type.dateLabel;
     if (!dateValue) {
       latestDeadline = "";
       result.innerHTML = '<span class="result-mark">ДАТА НЕ ВЫБРАНА</span><h3>Проверьте срок подачи</h3><p>Выберите документ и дату вручения, чтобы увидеть расчет.</p>';
       refreshMessagePreview();
       return;
     }
-    const [year, month, day] = dateValue.split("-").map(Number);
-    const received = new Date(Date.UTC(year, month - 1, day));
-    let due;
-    let calculationNote = "";
-    if (type.workingDays) {
-      due = new Date(received.getTime());
-      let countedDays = 0;
-      while (countedDays < type.workingDays) {
-        due = new Date(due.getTime() + 86400000);
-        if (!isNonWorkingDay(due)) countedDays += 1;
-      }
-      calculationNote = " Расчет выполнен в рабочих днях без учета выходных и официальных праздничных дней РФ (ч. 3 ст. 113 АПК РФ).";
-    } else {
-      due = type.months ? addCalendarMonth(received) : new Date(received.getTime() + type.days * 86400000);
-      if (isNonWorkingDay(due)) {
-        while (isNonWorkingDay(due)) due = new Date(due.getTime() + 86400000);
-        calculationNote = " Окончание срока перенесено с нерабочего (выходного или праздничного) дня на ближайший рабочий день (ч. 2 ст. 108 ГПК РФ).";
-      }
-    }
-    const deliveryNote = " Дата является предварительным ориентиром и требует сверки со способом доставки (почтовый конверт РПО, Госуслуги, публикация в картотеке суда).";
     const today = getIrkutskDate();
+    const calc = calcDueDate(latestDeadlineType, dateValue, today.toISOString().slice(0, 10));
+    if (calc.error) {
+      latestDeadline = "";
+      const [errorTitle, errorText] = calc.error === "FUTURE_DATE"
+        ? ["Эта дата еще не наступила", "Укажите дату не позже сегодняшней."]
+        : ["Посчитайте срок вручную", "В инструменте есть календарь только на 2026–2027 годы."];
+      result.innerHTML = `<span class="result-mark">ПРОВЕРЬТЕ ДАТУ</span><h3>${esc(errorTitle)}</h3><p>${esc(errorText)}</p>`;
+      refreshMessagePreview();
+      return;
+    }
+    const due = new Date(`${calc.due}T00:00:00Z`);
+    const calculationNote = calc.shifted ? `${type.countRule}${SHIFT_NOTE} (${type.shiftRule}).` : type.countRule;
+    const deliveryNote = " Дата является предварительным ориентиром и требует сверки со способом доставки (почтовый конверт РПО, Госуслуги, публикация в картотеке суда).";
     const remaining = Math.round((due.getTime() - today.getTime()) / 86400000);
     latestDeadline = `${due.getUTCFullYear()}-${String(due.getUTCMonth() + 1).padStart(2, "0")}-${String(due.getUTCDate()).padStart(2, "0")}`;
     const dueText = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(due);
     let marker;
     let title;
-    let note = `${type.statute}. Течение срока начинается на следующий день после даты получения.${calculationNote}${deliveryNote}`;
+    let note = `${type.statute}. Течение срока начинается на следующий день после указанной даты.${calculationNote}${deliveryNote}`;
     if (remaining < 0) {
       result.classList.add("status-expired");
       marker = "СРОК ИСТЕК";
