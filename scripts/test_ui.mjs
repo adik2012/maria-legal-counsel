@@ -21,6 +21,7 @@ const CASES = [
   ["в HTML нет зашитой цены", html.includes('<strong id="total-price">—</strong>')],
   ["из localStorage принимаются только строки", script.includes('typeof saved[key] === "string"')],
   ["формат в Иркутске выключается для всей РФ", script.includes('localInput.disabled = mode !== "irkutsk"')],
+  ["меню и политика запускаются до загрузки конфигурации", script.indexOf("    initMenu();") > 0 && script.indexOf("    initMenu();") < script.indexOf("const configResponse") && script.indexOf("    initPolicy();") < script.indexOf("const configResponse")],
   ["часы не объявляются диктором", !tag(/<div class="header-clock"[^>]*>/).includes("aria-live")]
 ];
 

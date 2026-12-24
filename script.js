@@ -478,6 +478,20 @@ import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
   }
 
   async function init() {
+    // Не зависит от конфигурации: должно работать и при сбое ее загрузки.
+    initMenu();
+    initPolicy();
+    initTaglineReveal();
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    $$(".reveal").forEach((element) => revealObserver.observe(element));
+
     try {
       const configResponse = await fetch(new URL("./data/app.json", import.meta.url), {
         credentials: "same-origin"
@@ -532,10 +546,7 @@ import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
     renderDeadline();
     setClock();
     window.setInterval(setClock, 30000);
-    initMenu();
     initPhoneMask();
-    initPolicy();
-    initTaglineReveal();
 
     document.addEventListener("change", (event) => {
       if (event.target.matches('input[name="docType"], input[name="workFormat"], input[name="urgency"]')) {
@@ -640,16 +651,6 @@ import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
     $("#demo-acknowledgement").addEventListener("change", updateDemoButtons);
     $("#request-form").addEventListener("submit", submitForm);
     $("#client-phone").addEventListener("input", () => { $("#form-error").hidden = true; });
-
-    const revealObserver = new IntersectionObserver((entries, observer) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-visible");
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.12 });
-    $$(".reveal").forEach((element) => revealObserver.observe(element));
   }
 
   document.addEventListener("DOMContentLoaded", () => { void init(); });
