@@ -4,6 +4,7 @@ import fs from "node:fs";
 
 const css = fs.readFileSync("styles.css", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
+const script = fs.readFileSync("script.js", "utf8");
 const openMenu = css.match(/\.primary-nav\.is-open \{[^}]*\}/)?.[0] ?? "";
 const noteRight = Number(css.match(/\.hero-note \{ position: absolute; right: -(\d+)px/)?.[1]);
 const tag = (pattern) => html.match(pattern)?.[0] ?? "";
@@ -16,6 +17,10 @@ const CASES = [
   ["у списка категорий есть название", tag(/<select id="dispute-category"[^>]*>/).includes("aria-label=")],
   ["предпросмотр доступен с клавиатуры и не объявляется целиком", tag(/<pre id="message-preview"[^>]*>/).includes('tabindex="0"') && !tag(/<pre id="message-preview"[^>]*>/).includes("aria-live")],
   ["заголовок на телефоне уменьшается вместе с экраном", css.includes("font-size: clamp(26px, calc((100vw - 32px) / 11), 56px)")],
+  ["без JavaScript есть пояснение и правила показа", html.includes("noscript-note") && css.includes("@media (scripting: none)")],
+  ["в HTML нет зашитой цены", html.includes('<strong id="total-price">—</strong>')],
+  ["из localStorage принимаются только строки", script.includes('typeof saved[key] === "string"')],
+  ["формат в Иркутске выключается для всей РФ", script.includes('localInput.disabled = mode !== "irkutsk"')],
   ["часы не объявляются диктором", !tag(/<div class="header-clock"[^>]*>/).includes("aria-live")]
 ];
 

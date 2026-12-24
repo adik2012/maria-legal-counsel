@@ -553,6 +553,16 @@ select:focus-visible, input:focus-visible, textarea:focus-visible { outline-offs
   .section-heading h2, .faq-layout h2, .request-intro h2, .about-copy h2, .tagline-section h2 { font-size: 30px; overflow-wrap: anywhere; }
 }
 
+.noscript-note { margin: 0; padding: 12px 24px; border-bottom: 2px solid var(--accent-seal); background: var(--bg-surface); text-align: center; }
+
+@media (scripting: none) {
+  .reveal { opacity: 1; transform: none; }
+  .word-reveal .word { color: var(--text-primary); }
+  .site-header { position: static; }
+  .menu-toggle, .geo-switch { display: none; }
+  .primary-nav { display: flex; flex-wrap: wrap; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .reveal { opacity: 1; transform: none; }

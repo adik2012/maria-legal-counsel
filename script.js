@@ -103,7 +103,7 @@ import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
       const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
       if (!saved || typeof saved !== "object") return;
       for (const key of Object.keys(defaults)) {
-        if (Object.prototype.hasOwnProperty.call(saved, key) && Object.prototype.hasOwnProperty.call(prices[key], saved[key])) {
+        if (Object.prototype.hasOwnProperty.call(saved, key) && typeof saved[key] === "string" && Object.prototype.hasOwnProperty.call(prices[key], saved[key])) {
           state[key] = saved[key];
         }
       }
@@ -123,6 +123,7 @@ import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
   function setCalcValue(key, value) {
     const table = prices[key];
     if (!Object.prototype.hasOwnProperty.call(table, value)) return;
+    if (value === "turnkey_irkutsk" && $('[data-local-format] input').disabled) return;
     state[key] = value;
     const radio = $(`input[name="${key}"][value="${value}"]`);
     if (radio) radio.checked = true;
@@ -262,6 +263,9 @@ import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
     $$("[data-geo-content]").forEach((element) => { element.hidden = element.dataset.geoContent !== mode; });
     const localFormat = $('[data-local-format]');
     localFormat.classList.toggle("geo-muted", mode !== "irkutsk");
+    const localInput = localFormat.querySelector("input");
+    localInput.disabled = mode !== "irkutsk";
+    if (localInput.disabled && state.workFormat === "turnkey_irkutsk") setCalcValue("workFormat", "doc_only");
     $("#format-hint").textContent = mode === "irkutsk"
       ? "Очный формат доступен для Иркутска и Иркутского района."
       : "Для других регионов доступны документ и дистанционная подача.";
