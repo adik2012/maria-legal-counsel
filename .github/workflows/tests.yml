@@ -26,5 +26,6 @@ jobs:
           node-version: 20
       - run: node scripts/check_static.mjs
       - run: node scripts/test_deadlines.mjs
+      - run: node scripts/test_ui.mjs
       - run: node scripts/test_parity_php.mjs 300 --security
       - run: node scripts/test_parity_php.mjs --mutate

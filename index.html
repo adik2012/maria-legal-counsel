@@ -27,7 +27,7 @@
         <span class="brand-mark" aria-hidden="true">М</span>
         <span><strong>Мария</strong><small>Частная юридическая практика</small></span>
       </a>
-      <div class="header-clock" aria-live="polite">
+      <div class="header-clock">
         <span class="eyebrow">Иркутск · UTC+8 / МСК+5</span>
         <time id="header-clock">--:--</time>
         <span class="connection"><i></i><span>Демонстрационный режим</span></span>
@@ -291,7 +291,7 @@
             <label class="radio-card"><input type="radio" name="docType" value="appeal"><span><strong>Апелляционная или кассационная жалоба</strong><small>Обжалование судебного акта</small></span><b data-document-price="appeal">—</b></label>
           </fieldset>
           <fieldset class="choice-group"><legend><span class="step-number">02</span> Категория спора</legend>
-            <select id="dispute-category" name="disputeCategory">
+            <select id="dispute-category" name="disputeCategory" aria-label="Категория спора">
               <option value="debt_contract">Долги, договоры, расписки</option><option value="consumer">Защита прав потребителей</option><option value="auto_fssp">ДТП, ОСАГО, ГИБДД, приставы</option><option value="family_inherit">Семья и наследство</option><option value="realty_land">Недвижимость, жилье и земля</option><option value="arbitration">Арбитраж, ИП и организации</option>
             </select>
           </fieldset>
@@ -390,7 +390,7 @@
         <div class="request-clock"><span class="mono">ИРКУТСК · UTC+8 / МСК+5</span><time id="form-clock">--:--</time><span>Демонстрационный режим</span></div>
         <div class="message-preview-box">
           <p class="eyebrow">Локальный предпросмотр карточки · передача отключена</p>
-          <pre id="message-preview" class="message-preview-text" aria-live="polite"></pre>
+          <pre id="message-preview" class="message-preview-text" tabindex="0" role="region" aria-label="Предпросмотр карточки"></pre>
         </div>
         <div class="messenger-buttons"><button type="button" class="button button-outline" id="copy-dossier-button" disabled aria-disabled="true">Копирование отключено в учебной модели</button><button type="button" class="button button-outline" id="telegram-button" disabled aria-disabled="true">Telegram недоступен в демо</button><button type="button" class="button button-outline" id="whatsapp-button" disabled aria-disabled="true">WhatsApp недоступен в демо</button></div>
         <p class="fine-print">Предпросмотр формируется только в этом окне браузера. Копирование и передача данных во внешние сервисы отключены.</p>
