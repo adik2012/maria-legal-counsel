@@ -4,6 +4,7 @@
 
 - Дизайн, UX/UI и доступность: `.github/skills/design-skill-gr/SKILL.md` (v1.0.1).
 - Zero-Trust, ПДн и паритет JS ⇄ PHP: `.github/skills/zero-trust-parity/SKILL.md` (v2.0.2).
+- Файлы `references/` и `templates/` этого скилла бери только из `.github/skills/zero-trust-parity/zero-trust-parity-v2.0.2/`; одноимённые файлы уровнем выше устарели.
 - Используй только эти версии; ссылки на устаревшие редакции скиллов не являются источником требований.
 
 ## Project identity and prototype status
@@ -19,7 +20,7 @@
 - `js/domain/` contains pure calculation logic only: no browser APIs, DOM, storage, network, or UI concerns. Money is integer kopecks, rounded deterministically half-up to the nearest 100 RUB as specified in `structure.md`.
 - The `send.php` target is an educational Zero-Trust reference implementation following Z1–Z21, exercised only with isolated sandbox tests. Do not describe the current handler as compliant or deploy it until it has been brought to that standard and the tests pass.
 - The web client in `mode: "demo"` must keep the form local: no network request containing form data, no fabricated order or success claim. Demo behavior comes from `data/app.json`, never from `.github.io` hostname detection. Any live request requires an explicit live configuration and HTTPS.
-- Use bundled local fonts only; do not request fonts from Google Fonts or other external font/CDN hosts.
+- Fonts are the system stacks in `styles.css` (Georgia, system-ui, monospace). The project has no font files: do not add them or change fonts without the owner's approval. No Google Fonts, CDN or other external font hosts.
 
 ## Privacy and form behavior
 
@@ -32,5 +33,13 @@
 ## Assets and validation
 
 - Use only the existing local assets in `images/`: `hero-maria.jpg`, `about-maria-work.jpg`, `dossier-flatlay.jpg`, `court-preparation.jpg`, and `og-cover.jpg`. Do not add external image URLs or generated placeholders.
-- Do not run scripts, tests, PHP, browser automation, screenshots, or servers unless the user explicitly authorizes them for the current request. For this request, the user explicitly authorizes terminal verification with `node`, `php -l`, `git diff --check`, and `npm test`; this does not authorize browser automation, screenshots, or servers.
+- Do not run scripts, tests, PHP, browser automation, screenshots, or servers unless the user explicitly authorizes them for the current request.
 - Work on one stage per request. Stop after the requested stage and report changed files.
+
+## Правила работы с владельцем проекта
+
+- Ничего не менять без явного «да». Объяснять простыми словами, по одному шагу.
+- Правки существующих файлов — одноразовым `patch_*.mjs`: проверяет ключи, не применяется дважды, сохраняет LF/CRLF. Тест должен краснеть на старом коде или на намеренной поломке.
+- Перед коммитом показать `git diff`. `git push` только после согласия.
+- Заметные изменения вида показывать картинками «было и стало»; у владельца Georgia, она шире замещающих шрифтов.
+- Полная проверка: `npm test` (нужны Node и PHP). Тесты лежат в `scripts/`.
