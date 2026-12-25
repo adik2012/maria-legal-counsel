@@ -1,6 +1,6 @@
 {
   "mode": "demo",
-  "legal_doc_version": "case4-demo-2026-11-08-v1",
+  "legal_doc_version": "case4-demo-2026-12-24-v2",
   "allowed_hosts": [],
   "max_body_bytes": 32768,
   "rate_limit_per_minute": 5,

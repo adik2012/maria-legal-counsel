@@ -3,11 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "npm run check:static && npm run test:deadlines && npm run test:ui && npm run test:client && npm run test:server && npm run test:parity && npm run test:mutation",
+    "test": "npm run check:static && npm run test:deadlines && npm run test:ui && npm run test:client && npm run test:security && npm run test:server && npm run test:parity && npm run test:mutation",
     "check:static": "node scripts/check_static.mjs",
     "test:deadlines": "node scripts/test_deadlines.mjs",
     "test:server": "node scripts/test_server.mjs",
     "test:client": "node scripts/test_client.mjs && node scripts/test_client.mjs --selftest",
+    "test:security": "node scripts/test_security.mjs && node scripts/test_security.mjs --selftest",
     "test:ui": "node scripts/test_ui.mjs",
     "test:parity": "node scripts/test_parity_php.mjs 300 --security",
     "test:mutation": "node scripts/test_parity_php.mjs --mutate"
