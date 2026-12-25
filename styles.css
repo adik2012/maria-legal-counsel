@@ -10,6 +10,7 @@
   --accent-seal: #B8321E;
   --accent-seal-hover: #962615;
   --border-line: #D9D2C3;
+  --border-field: #898070;
   --status-ok: #265940;
   --status-warn: #75430A;
   --status-urgent: #B8321E;
@@ -151,7 +152,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: no
 .deadline-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, .65fr); gap: 24px; }
 .deadline-form { padding: clamp(22px, 4vw, 40px); }
 .field-label { display: block; margin: 18px 0 8px; color: var(--text-secondary); font-size: 14px; font-weight: 600; }
-input:not([type="radio"]):not([type="checkbox"]), select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--border-line); border-radius: 0; background: var(--bg-surface); color: var(--text-primary); }
+input:not([type="radio"]):not([type="checkbox"]), select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--border-field); border-radius: 0; background: var(--bg-surface); color: var(--text-primary); }
 input:not([type="radio"]):not([type="checkbox"]):hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--text-secondary); }
 input:active:not(:disabled), select:active:not(:disabled), textarea:active:not(:disabled) { border-color: var(--accent-seal); }
 textarea { resize: vertical; }
@@ -388,6 +389,7 @@ select:focus-visible, input:focus-visible, textarea:focus-visible { outline-offs
 .site-footer p { margin: 0; font-size: 13px; }
 .footer-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px; }
 .footer-links a, .footer-links button { padding: 0; border: 0; background: none; color: #e6dfd3; cursor: pointer; font-size: 13px; }
+.site-footer a[href]:hover:not(.button), .site-footer a[href]:active:not(.button), .site-footer button:hover { color: var(--bg-paper); text-decoration: underline; text-underline-offset: 4px; }
 .footer-disclaimer { grid-column: 1 / -1; padding-top: 20px; border-top: 1px solid rgb(250 247 240 / 20%); font-size: 12px; }
 .mobile-action-bar { display: none; }
 
