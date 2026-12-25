@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "npm run check:static && npm run test:deadlines && npm run test:ui && npm run test:client && npm run test:security && npm run test:external && npm run test:contrast && npm run test:server && npm run test:parity && npm run test:mutation",
+    "test": "npm run check:static && npm run test:deadlines && npm run test:ui && npm run test:client && npm run test:security && npm run test:external && npm run test:contrast && npm run test:focus && npm run test:server && npm run test:parity && npm run test:mutation",
     "check:static": "node scripts/check_static.mjs",
     "test:deadlines": "node scripts/test_deadlines.mjs",
     "test:server": "node scripts/test_server.mjs",
@@ -11,6 +11,7 @@
     "test:security": "node scripts/test_security.mjs && node scripts/test_security.mjs --selftest",
     "test:external": "node scripts/test_external_resources.mjs && node scripts/test_external_resources.mjs --selftest",
     "test:contrast": "node scripts/test_contrast.mjs && node scripts/test_contrast.mjs --selftest",
+    "test:focus": "node scripts/test_focus.mjs && node scripts/test_focus.mjs --selftest",
     "test:ui": "node scripts/test_ui.mjs",
     "test:parity": "node scripts/test_parity_php.mjs 300 --security",
     "test:mutation": "node scripts/test_parity_php.mjs --mutate"

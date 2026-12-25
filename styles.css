@@ -570,3 +570,10 @@ select:focus-visible, input:focus-visible, textarea:focus-visible { outline-offs
   .reveal { opacity: 1; transform: none; }
   .word-reveal .word { color: var(--text-primary); }
 }
+
+/* Выбранный клавиатурой элемент не прячется под шапкой и нижней панелью. */
+a, button, input, select, textarea, summary { scroll-margin-top: 60px; }
+@media (max-width: 700px) {
+  html { scroll-padding-bottom: 92px; }
+  a, button, input, select, textarea, summary { scroll-margin-top: 48px; }
+}
