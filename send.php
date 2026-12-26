@@ -607,14 +607,15 @@ $maxTimeSlotLength = max(array_map(
 $contactSlot = requestString($payload, 'contact_slot', true, $maxTimeSlotLength);
 $deadline = requestString($payload, 'deadline', false, 10);
 
-if ($name === null || mb_strlen($name, 'UTF-8') < configInteger('min_name_chars', 1)) {
+if ($name === null || mb_strlen($name, 'UTF-8') < configInteger('min_name_chars', 1)
+    || preg_match('/\p{L}/u', $name) !== 1) {
     $errors[] = 'INVALID_NAME';
 }
 $phoneDigits = $phone === null ? null : preg_replace('/\D/', '', $phone);
 if ($phone === null || preg_match('/^\+?[0-9()\s-]+$/', $phone) !== 1
     || !is_string($phoneDigits)
     || strlen($phoneDigits) < configInteger('min_phone_digits', 1)
-    || strlen($phoneDigits) > configInteger('max_phone_chars', 1)) {
+    || strlen($phoneDigits) > min(15, configInteger('max_phone_chars', 1))) {
     $errors[] = 'INVALID_PHONE';
 }
 if ($email === null || strlen($email) > configInteger('max_email_chars', 1)

@@ -287,6 +287,12 @@ import { calcDueDate, deadlines } from "./js/domain/case4-deadlines.js";
   function initPhoneMask() {
     const input = $("#client-phone");
     input.addEventListener("input", () => {
+      const raw = input.value.trimStart();
+      // Иностранный номер (+ и не 7) не подгоняется под +7.
+      if (raw.startsWith("+") && !raw.startsWith("+7")) {
+        input.value = "+" + raw.replace(/\D/g, "").slice(0, 15);
+        return;
+      }
       let digits = input.value.replace(/\D/g, "");
       if (digits.length === 0) {
         input.value = "";
